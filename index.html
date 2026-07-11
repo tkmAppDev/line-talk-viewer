@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>トーク履歴ビューア</title>
+<!--
+  ============================================================
+  トーク履歴ビューア（配布用・単体HTML版）
+  LINEの「トーク履歴を送信」で書き出した .txt を、
+  LINE風のトーク画面で読み返すためのツールです。
+
+  ・このファイル1枚だけで動きます（インターネット接続も不要）
+  ・トークの内容は端末の外に一切送信されません
+  ・iPhone / Android / PC のブラウザで開けます
+  ============================================================
+-->
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    background: #8CABD8;
+    color: #111;
+  }
+  button { font-family: inherit; }
+
+  /* ---------- 共通カード画面 ---------- */
+  .screen-center {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 24px;
+    padding: 32px 24px;
+    max-width: 420px;
+    width: 100%;
+    box-shadow: 0 10px 30px rgba(0,0,0,.15);
+  }
+  .card h1 { font-size: 20px; margin: 12px 0 0; text-align: center; }
+  .card h2 { font-size: 17px; margin: 18px 0 0; text-align: center; }
+  .lead { font-size: 13px; color: #666; margin-top: 8px; line-height: 1.7; text-align: center; }
+  .emoji-top { font-size: 40px; line-height: 1; text-align: center; }
+
+  .btn-green {
+    display: block; width: 100%; text-align: center;
+    background: #06C755; color: #fff; border: none;
+    border-radius: 12px; padding: 14px 0;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .btn-green:disabled { background: #c5e8d2; cursor: default; }
+  .btn-link {
+    display: block; width: 100%; text-align: center;
+    background: none; border: none; cursor: pointer;
+    font-size: 13px; color: #06C755; margin-top: 14px;
+  }
+  .btn-link.gray { color: #888; }
+
+  textarea {
+    width: 100%; height: 160px; border: 1px solid #ddd;
+    border-radius: 12px; padding: 12px; font-size: 12px;
+    font-family: inherit; resize: vertical;
+  }
+  .error-box {
+    margin-top: 16px; background: #FFF3F0; border: 1px solid #FFD6CC;
+    color: #B3402A; border-radius: 10px; padding: 10px 12px;
+    font-size: 12px; line-height: 1.6;
+  }
+  .privacy {
+    margin-top: 22px; font-size: 11px; color: #999;
+    line-height: 1.6; text-align: center;
+  }
+  details {
+    margin-top: 18px; font-size: 12px; color: #666; line-height: 1.8;
+    background: #F7F8F9; border-radius: 10px; padding: 10px 14px;
+  }
+  summary { color: #06C755; font-weight: 700; cursor: pointer; }
+
+  /* ---------- 名前選択 ---------- */
+  .loaded-ok { font-size: 13px; color: #06C755; font-weight: 700; text-align: center; }
+  .loaded-range { font-size: 12px; color: #999; margin-top: 4px; text-align: center; }
+  .pick-note { font-size: 12px; color: #777; margin-top: 6px; text-align: center; }
+  .sender-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; border: 1px solid #e2e2e2; background: #fff;
+    border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer;
+  }
+  .sender-btn .nm { font-size: 15px; font-weight: 700; }
+  .sender-btn .ct { font-size: 12px; color: #999; }
+
+  /* ---------- トーク画面 ---------- */
+  #screen-view {
+    height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column;
+  }
+  header { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.1); z-index: 10; }
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 6px; }
+  .backbtn { background: none; border: none; font-size: 12px; color: #888; cursor: pointer; padding: 4px; white-space: nowrap; }
+  .title { flex: 1; text-align: center; min-width: 0; padding: 0 8px; }
+  .title .nm { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title .stats { font-size: 10.5px; color: #999; }
+  .iconbtn { background: none; border: none; font-size: 17px; cursor: pointer; padding: 4px; }
+
+  .nav { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 12px 10px; }
+  .nav button {
+    border: 1px solid #ddd; border-radius: 8px; background: #fff;
+    width: 34px; height: 30px; font-size: 13px; color: #333; cursor: pointer;
+  }
+  .nav button:disabled { color: #ccc; cursor: default; }
+  .nav select {
+    border: 1px solid #ddd; border-radius: 8px; padding: 5px 8px;
+    font-size: 13px; background: #fff; color: #111; max-width: 220px;
+  }
+
+  /* 検索パネル */
+  #search-panel {
+    background: #fff; border-bottom: 1px solid #e5e5e5;
+    max-height: 55vh; display: flex; flex-direction: column;
+  }
+  .search-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+  .search-row input {
+    flex: 1; border: 1px solid #ddd; border-radius: 999px;
+    padding: 8px 14px; font-size: 14px; font-family: inherit; min-width: 0;
+  }
+  .search-row .go {
+    background: #06C755; color: #fff; border: none; border-radius: 999px;
+    padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  #results { overflow-y: auto; padding: 0 4px 8px; }
+  .hit-count { font-size: 11.5px; color: #888; padding: 0 12px 6px; }
+  .hit {
+    display: block; width: 100%; text-align: left; background: none;
+    border: none; border-top: 1px solid #f2f2f2; padding: 9px 12px; cursor: pointer;
+  }
+  .hit .meta { font-size: 10.5px; color: #999; }
+  .hit .snip { font-size: 13px; color: #222; margin-top: 2px; }
+  mark { background: #FFE270; border-radius: 3px; padding: 0 1px; }
+
+  /* チャット本体 */
+  #chat { flex: 1; overflow-y: auto; padding: 14px 12px 30px; -webkit-overflow-scrolling: touch; }
+  .day { display: flex; justify-content: center; margin: 16px 0 10px; }
+  .day span { background: rgba(0,0,0,.18); color: #fff; font-size: 11px; border-radius: 999px; padding: 3px 12px; }
+  .sys { display: flex; justify-content: center; margin: 8px 0; }
+  .sys span { background: rgba(0,0,0,.12); color: rgba(255,255,255,.95); font-size: 10.5px; border-radius: 999px; padding: 3px 12px; text-align: center; }
+
+  .msg { display: flex; }
+  .msg.mine { justify-content: flex-end; }
+  .stack { max-width: 78%; }
+  .sender-name { font-size: 11px; color: rgba(0,0,0,.55); margin: 0 0 3px 10px; }
+  .row { display: flex; align-items: flex-end; gap: 5px; }
+  .mine .row { flex-direction: row-reverse; }
+  .bubble {
+    background: #fff; border-radius: 18px; padding: 8px 12px;
+    font-size: 14.5px; line-height: 1.55;
+    white-space: pre-wrap; word-break: break-word;
+    box-shadow: 0 1px 1px rgba(0,0,0,.08); transition: box-shadow .4s;
+  }
+  .mine .bubble { background: #8DE055; }
+  .bubble.media { background: rgba(255,255,255,.55); border: 1px dashed rgba(0,0,0,.2); color: #555; font-size: 13px; }
+  .hl .bubble { box-shadow: 0 0 0 3px #FFD54F; }
+  .time { font-size: 10px; color: rgba(0,0,0,.45); flex-shrink: 0; padding-bottom: 2px; }
+  .month-end { text-align: center; margin-top: 24px; font-size: 11px; color: rgba(0,0,0,.4); }
+</style>
+</head>
+<body>
+
+<!-- ============ 画面1: 読み込み ============ -->
+<div id="screen-upload" class="screen-center">
+  <div class="card">
+    <div class="emoji-top">💬</div>
+    <h1>トーク履歴ビューア</h1>
+    <p class="lead">「トーク履歴を送信」で受け取った .txt を、<br>見慣れたトーク画面のかたちで。</p>
+
+    <div id="file-area" style="margin-top:24px;">
+      <label class="btn-green">
+        .txt ファイルを選ぶ
+        <input type="file" id="file-input" accept=".txt,text/plain" style="display:none;">
+      </label>
+      <button class="btn-link" id="to-paste">うまくいかない場合はテキストを貼り付け →</button>
+    </div>
+
+    <div id="paste-area" style="margin-top:20px; display:none;">
+      <textarea id="paste-text" placeholder="txtの中身をここに貼り付け&#10;[LINE] ○○とのトーク履歴&#10;保存日時：…"></textarea>
+      <button class="btn-green" id="paste-go" style="margin-top:10px;" disabled>読み込む</button>
+      <button class="btn-link gray" id="to-file">← ファイル選択に戻る</button>
+    </div>
+
+    <div id="error-box" class="error-box" style="display:none;"></div>
+
+    <details>
+      <summary>トーク履歴のtxtファイルの作り方</summary>
+      LINEでトークルームを開く → 右上の「≡」→「その他」→「トーク履歴を送信」→ メールなどで自分に送る。届いた .txt をこのページで開いてください。
+    </details>
+
+    <p class="privacy">🔒 すべてこの画面の中だけで動きます。<br>トークの内容がどこかに送信されることはありません。</p>
+  </div>
+</div>
+
+<!-- ============ 画面2: 自分を選ぶ ============ -->
+<div id="screen-pickme" class="screen-center" style="display:none;">
+  <div class="card">
+    <div class="loaded-ok" id="loaded-count"></div>
+    <div class="loaded-range" id="loaded-range"></div>
+    <h2>あなたはどちらですか？</h2>
+    <p class="pick-note">選んだ人が右側の緑の吹き出しになります</p>
+    <div id="sender-list" style="margin-top:18px;"></div>
+    <button class="btn-link gray" id="skip-pick" style="margin-top:4px;">選ばずに表示する（全員左側）</button>
+  </div>
+</div>
+
+<!-- ============ 画面3: トーク表示 ============ -->
+<div id="screen-view" style="display:none;">
+  <header>
+    <div class="top">
+      <button class="backbtn" id="btn-reset">← 別のファイル</button>
+      <div class="title">
+        <div class="nm" id="view-name"></div>
+        <div class="stats" id="view-stats"></div>
+      </div>
+      <button class="iconbtn" id="btn-search" aria-label="検索">🔍</button>
+    </div>
+    <div class="nav">
+      <button id="btn-prev">◀</button>
+      <select id="month-select"></select>
+      <button id="btn-next">▶</button>
+    </div>
+  </header>
+
+  <div id="search-panel" style="display:none;">
+    <div class="search-row">
+      <input id="search-input" placeholder="メッセージを検索">
+      <button class="go" id="search-go">検索</button>
+    </div>
+    <div id="results"></div>
+  </div>
+
+  <div id="chat"></div>
+</div>
+
+<script>
+"use strict";
+
+// ============================================================
+// パーサー（iPhone / Android 両形式対応）
+// ============================================================
+var WEEKDAYS = ["日","月","火","水","木","金","土"];
+var DATE_RE = /^(\d{4})[/.年]\s*(\d{1,2})[/.月]\s*(\d{1,2})日?\s*[(（]?(?:[月火水木金土日](?:曜日)?)?[)）]?\s*$/;
+var TIME_RE = /^(午前|午後)?(\d{1,2}):(\d{2})\t(.*)$/;
+var HEADER_RE = /^\[LINE\]\s*(.+?)\s*との(?:トーク履歴|チャット履歴|トーク)/;
+var HEADER_EN_RE = /^\[LINE\]\s*Chat history with\s*(.+)$/;
+var MEDIA_ICONS = {
+  "スタンプ":"💬","写真":"📷","画像":"📷","動画":"🎬","ボイスメッセージ":"🎤",
+  "ファイル":"📎","アルバム":"🖼️","ノート":"📝","連絡先":"👤","位置情報":"📍",
+  "GIF":"🎞️","投票":"📊","イベント":"📅"
+};
+
+function countTrailingQuotes(s) {
+  var n = 0;
+  for (var i = s.length - 1; i >= 0 && s[i] === '"'; i--) n++;
+  return n;
+}
+
+function parseHistory(text) {
+  var lines = text.replace(/\r\n?/g, "\n").split("\n");
+  var partner = null;
+  var messages = [];
+  var cur = null;
+  var inQuote = false;
+  var id = 0;
+
+  function push(time, sender, content) {
+    messages.push({ id: id++, y: cur.y, m: cur.m, d: cur.d, time: time, sender: sender, content: content });
+  }
+
+  for (var li = 0; li < lines.length; li++) {
+    var line = lines[li];
+
+    if (inQuote) {
+      var last = messages[messages.length - 1];
+      if (countTrailingQuotes(line) % 2 === 1) {
+        last.content = (last.content + "\n" + line.slice(0, -1)).replace(/""/g, '"');
+        inQuote = false;
+      } else {
+        last.content += "\n" + line;
+      }
+      continue;
+    }
+
+    var h = line.match(HEADER_RE) || line.match(HEADER_EN_RE);
+    if (h && !partner) { partner = h[1]; continue; }
+    if (/^(保存日時|Saved on)/.test(line)) continue;
+
+    var dm = line.match(DATE_RE);
+    if (dm) { cur = { y: +dm[1], m: +dm[2], d: +dm[3] }; continue; }
+
+    var tm = line.match(TIME_RE);
+    if (tm && cur) {
+      var hh = +tm[2];
+      if (tm[1] === "午後" && hh < 12) hh += 12;
+      if (tm[1] === "午前" && hh === 12) hh = 0;
+      var time = (hh < 10 ? "0" + hh : "" + hh) + ":" + tm[3];
+      var rest = tm[4];
+      var tab = rest.indexOf("\t");
+      var sender = null, content = rest;
+      if (tab >= 0) { sender = rest.slice(0, tab); content = rest.slice(tab + 1); }
+      if (content.charAt(0) === '"') {
+        var body = content.slice(1);
+        if (body.length > 0 && countTrailingQuotes(body) % 2 === 1) {
+          push(time, sender, body.slice(0, -1).replace(/""/g, '"'));
+        } else {
+          push(time, sender, body);
+          inQuote = true;
+        }
+      } else {
+        push(time, sender, content);
+      }
+      continue;
+    }
+
+    if (line !== "" && messages.length > 0) {
+      messages[messages.length - 1].content += "\n" + line;
+    }
+  }
+  return { partner: partner, messages: messages };
+}
+
+function mediaInfo(content) {
+  var m = content.match(/^\[(スタンプ|写真|画像|動画|ボイスメッセージ|ファイル|アルバム|ノート|連絡先|位置情報|GIF|投票|イベント)\]/);
+  if (m) {
+    var extra = content.slice(m[0].length).trim();
+    return { icon: MEDIA_ICONS[m[1]] || "📄", label: extra ? m[1] + " " + extra : m[1] };
+  }
+  if (/^☎/.test(content)) {
+    return { icon: "📞", label: content.replace(/^☎\s*/, "") || "通話" };
+  }
+  return null;
+}
+
+function dayLabel(y, m, d) {
+  return y + "年" + m + "月" + d + "日(" + WEEKDAYS[new Date(y, m - 1, d).getDay()] + ")";
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// ============================================================
+// 状態
+// ============================================================
+var state = {
+  partner: null,
+  messages: [],
+  myName: null,
+  months: [],       // [{key, y, m, items}]
+  monthIndex: -1,
+  byId: {},
+  hlTimer: null
+};
+
+var $ = function (id) { return document.getElementById(id); };
+
+// ============================================================
+// 読み込み
+// ============================================================
+function showError(msg) {
+  var box = $("error-box");
+  box.textContent = msg;
+  box.style.display = "block";
+}
+
+function loadText(text) {
+  try {
+    var r = parseHistory(text);
+    if (r.messages.length === 0) {
+      showError("メッセージを読み取れませんでした。「トーク履歴を送信」で書き出した .txt か確認してください。ファイルの冒頭は「[LINE] ○○とのトーク履歴」で始まっているはずです。");
+      return;
+    }
+    state.partner = r.partner;
+    state.messages = r.messages;
+    state.byId = {};
+    for (var i = 0; i < r.messages.length; i++) state.byId[r.messages[i].id] = r.messages[i];
+
+    // 月ごとにまとめる
+    var map = {};
+    var keys = [];
+    for (var j = 0; j < r.messages.length; j++) {
+      var msg = r.messages[j];
+      var key = msg.y * 100 + msg.m;
+      if (!map[key]) { map[key] = { key: key, y: msg.y, m: msg.m, items: [] }; keys.push(key); }
+      map[key].items.push(msg);
+    }
+    keys.sort(function (a, b) { return a - b; });
+    state.months = keys.map(function (k) { return map[k]; });
+
+    $("error-box").style.display = "none";
+    showPickMe();
+  } catch (e) {
+    showError("読み込み中にエラーが発生しました: " + e.message);
+  }
+}
+
+$("file-input").addEventListener("change", function (e) {
+  var f = e.target.files && e.target.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () { loadText(String(reader.result)); };
+  reader.onerror = function () { showError("ファイルを読み込めませんでした。"); };
+  reader.readAsText(f);
+  e.target.value = "";
+});
+
+$("to-paste").addEventListener("click", function () {
+  $("file-area").style.display = "none";
+  $("paste-area").style.display = "block";
+});
+$("to-file").addEventListener("click", function () {
+  $("paste-area").style.display = "none";
+  $("file-area").style.display = "block";
+});
+$("paste-text").addEventListener("input", function () {
+  $("paste-go").disabled = !this.value.trim();
+});
+$("paste-go").addEventListener("click", function () {
+  loadText($("paste-text").value);
+});
+
+// PCでのドラッグ＆ドロップにも対応
+document.addEventListener("dragover", function (e) { e.preventDefault(); });
+document.addEventListener("drop", function (e) {
+  e.preventDefault();
+  if ($("screen-upload").style.display === "none") return;
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () { loadText(String(reader.result)); };
+  reader.readAsText(f);
+});
+
+// ============================================================
+// 画面2: 自分を選ぶ
+// ============================================================
+function statsOf() {
+  var f = state.messages[0], l = state.messages[state.messages.length - 1];
+  return {
+    total: state.messages.length,
+    from: f.y + "/" + f.m + "/" + f.d,
+    to: l.y + "/" + l.m + "/" + l.d
+  };
+}
+
+function showPickMe() {
+  var st = statsOf();
+  $("loaded-count").textContent = "✓ " + st.total.toLocaleString() + "通 読み込みました";
+  $("loaded-range").textContent = st.from + " 〜 " + st.to;
+
+  var counts = {};
+  var order = [];
+  for (var i = 0; i < state.messages.length; i++) {
+    var s = state.messages[i].sender;
+    if (!s) continue;
+    if (!(s in counts)) { counts[s] = 0; order.push(s); }
+    counts[s]++;
+  }
+  order.sort(function (a, b) { return counts[b] - counts[a]; });
+
+  var html = "";
+  for (var k = 0; k < order.length; k++) {
+    html += '<button class="sender-btn" data-name="' + esc(order[k]) + '">'
+          + '<span class="nm">' + esc(order[k]) + '</span>'
+          + '<span class="ct">' + counts[order[k]].toLocaleString() + '通</span></button>';
+  }
+  $("sender-list").innerHTML = html;
+
+  var btns = $("sender-list").getElementsByClassName("sender-btn");
+  for (var b = 0; b < btns.length; b++) {
+    btns[b].addEventListener("click", function () {
+      startView(this.getAttribute("data-name"));
+    });
+  }
+
+  $("screen-upload").style.display = "none";
+  $("screen-pickme").style.display = "flex";
+}
+
+$("skip-pick").addEventListener("click", function () { startView(null); });
+
+// ============================================================
+// 画面3: トーク表示
+// ============================================================
+function startView(myName) {
+  state.myName = myName;
+  state.monthIndex = state.months.length - 1;
+
+  var st = statsOf();
+  $("view-name").textContent = state.partner || "トーク履歴";
+  $("view-stats").textContent = "全" + st.total.toLocaleString() + "通・" + st.from + " 〜 " + st.to;
+
+  var opts = "";
+  for (var i = 0; i < state.months.length; i++) {
+    var mo = state.months[i];
+    opts += '<option value="' + i + '">' + mo.y + "年" + mo.m + "月（" + mo.items.length.toLocaleString() + "件）</option>";
+  }
+  $("month-select").innerHTML = opts;
+  $("month-select").value = String(state.monthIndex);
+
+  $("screen-pickme").style.display = "none";
+  $("screen-view").style.display = "flex";
+  renderMonth(null);
+}
+
+function updateNav() {
+  $("btn-prev").disabled = state.monthIndex <= 0;
+  $("btn-next").disabled = state.monthIndex >= state.months.length - 1;
+  $("month-select").value = String(state.monthIndex);
+}
+
+function renderMonth(highlightId) {
+  updateNav();
+  var mo = state.months[state.monthIndex];
+  if (!mo) return;
+  var html = "";
+  var items = mo.items;
+
+  for (var i = 0; i < items.length; i++) {
+    var msg = items[i];
+    var prev = i > 0 ? items[i - 1] : null;
+    var newDay = !prev || prev.d !== msg.d;
+    var mine = state.myName !== null && msg.sender === state.myName;
+    var system = !msg.sender;
+
+    if (newDay) {
+      html += '<div class="day"><span>' + dayLabel(msg.y, msg.m, msg.d) + "</span></div>";
+    }
+
+    if (system) {
+      html += '<div class="sys" id="msg-' + msg.id + '"><span>' + esc(msg.content) + "</span></div>";
+      continue;
+    }
+
+    var showName = !mine && (newDay || !prev || prev.sender !== msg.sender);
+    var media = mediaInfo(msg.content);
+    var bubbleInner = media
+      ? media.icon + " " + esc(media.label)
+      : esc(msg.content);
+
+    html += '<div class="msg' + (mine ? " mine" : "") + '" id="msg-' + msg.id + '" style="margin-top:' + (showName ? 8 : 3) + 'px;">'
+          +   '<div class="stack">'
+          +     (showName ? '<div class="sender-name">' + esc(msg.sender) + "</div>" : "")
+          +     '<div class="row">'
+          +       '<div class="bubble' + (media ? " media" : "") + '">' + bubbleInner + "</div>"
+          +       '<span class="time">' + msg.time + "</span>"
+          +     "</div>"
+          +   "</div>"
+          + "</div>";
+  }
+
+  html += '<div class="month-end">— ' + mo.y + "年" + mo.m + "月はここまで —</div>";
+  var chat = $("chat");
+  chat.innerHTML = html;
+
+  if (highlightId != null) {
+    var el = $("msg-" + highlightId);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.classList.add("hl");
+      if (state.hlTimer) clearTimeout(state.hlTimer);
+      state.hlTimer = setTimeout(function () { el.classList.remove("hl"); }, 2600);
+    }
+  } else {
+    chat.scrollTop = 0;
+  }
+}
+
+$("btn-prev").addEventListener("click", function () {
+  if (state.monthIndex > 0) { state.monthIndex--; renderMonth(null); }
+});
+$("btn-next").addEventListener("click", function () {
+  if (state.monthIndex < state.months.length - 1) { state.monthIndex++; renderMonth(null); }
+});
+$("month-select").addEventListener("change", function () {
+  state.monthIndex = +this.value;
+  renderMonth(null);
+});
+
+// ============================================================
+// 検索
+// ============================================================
+$("btn-search").addEventListener("click", function () {
+  var p = $("search-panel");
+  var open = p.style.display !== "none";
+  p.style.display = open ? "none" : "flex";
+  if (!open) {
+    $("results").innerHTML = "";
+    $("search-input").value = "";
+    $("search-input").focus();
+  }
+});
+
+function doSearch() {
+  var q = $("search-input").value.trim();
+  if (!q) return;
+  var ql = q.toLowerCase();
+  var hits = [];
+  for (var i = 0; i < state.messages.length; i++) {
+    if (state.messages[i].content.toLowerCase().indexOf(ql) >= 0) hits.push(state.messages[i]);
+  }
+
+  var html = '<div class="hit-count">' + hits.length.toLocaleString() + "件ヒット"
+           + (hits.length > 300 ? "（先頭300件を表示）" : "") + "</div>";
+
+  var show = hits.slice(0, 300);
+  for (var j = 0; j < show.length; j++) {
+    var m = show[j];
+    var flat = m.content.replace(/\n/g, " ");
+    var idx = flat.toLowerCase().indexOf(ql);
+    var start = Math.max(0, idx - 24);
+    var snip = (start > 0 ? "…" : "")
+             + esc(flat.slice(start, idx))
+             + "<mark>" + esc(flat.slice(idx, idx + q.length)) + "</mark>"
+             + esc(flat.slice(idx + q.length, idx + q.length + 40));
+    html += '<button class="hit" data-id="' + m.id + '">'
+          +   '<div class="meta">' + m.y + "/" + m.m + "/" + m.d + " " + m.time + "・" + esc(m.sender || "システム") + "</div>"
+          +   '<div class="snip">' + snip + "</div>"
+          + "</button>";
+  }
+  var res = $("results");
+  res.innerHTML = html;
+
+  var hbtns = res.getElementsByClassName("hit");
+  for (var b = 0; b < hbtns.length; b++) {
+    hbtns[b].addEventListener("click", function () {
+      var msg = state.byId[+this.getAttribute("data-id")];
+      if (!msg) return;
+      var key = msg.y * 100 + msg.m;
+      for (var mi = 0; mi < state.months.length; mi++) {
+        if (state.months[mi].key === key) { state.monthIndex = mi; break; }
+      }
+      $("search-panel").style.display = "none";
+      renderMonth(msg.id);
+    });
+  }
+}
+
+$("search-go").addEventListener("click", doSearch);
+$("search-input").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") doSearch();
+});
+
+// ============================================================
+// リセット
+// ============================================================
+$("btn-reset").addEventListener("click", function () {
+  state.partner = null; state.messages = []; state.myName = null;
+  state.months = []; state.monthIndex = -1; state.byId = {};
+  $("screen-view").style.display = "none";
+  $("search-panel").style.display = "none";
+  $("chat").innerHTML = "";
+  $("paste-text").value = "";
+  $("paste-go").disabled = true;
+  $("screen-upload").style.display = "flex";
+});
+</script>
+</body>
+</html>
